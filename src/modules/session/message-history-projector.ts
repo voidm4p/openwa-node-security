@@ -23,6 +23,7 @@ export async function persistHistoryMessages(
   isLive: () => boolean,
   notifyRevoked?: (row: Message) => void,
   resolveLid?: (jid: string) => Promise<string | null>,
+  fillMedia?: (waMessageId: string, media: NonNullable<IncomingMessage['media']>) => Promise<void>,
 ): Promise<IncomingMessage[]> {
   const cleared: IncomingMessage[] = [];
   const storeEphemeralMessages = resolveFeatureFlags(configService).storeEphemeralMessages;
@@ -117,6 +118,13 @@ export async function persistHistoryMessages(
         )
         .finally(() => writes.close());
       inserted += rows.length;
+    }
+    // Only an on-demand re-sync carries media: give each payload to its row, stored now or earlier without it.
+    for (const messageId of fillMedia ? chunkIds : []) {
+      const media = byId.get(messageId)!.media;
+      if (!media?.data) continue;
+      if (!isLive()) break;
+      await fillMedia!(messageId, media);
     }
     // Insert the tombstone before clearing an existing row: concurrent content inserts then either
     // lose the unique-key race or are cleared here, and a later chunk cannot resurrect the payload.

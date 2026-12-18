@@ -56,6 +56,8 @@ export interface BaileysHistoryHost {
   /** The currently-registered onHistoryMessages callback, if any (assigned at initialize()). */
   getOnHistoryMessages(): EngineEventCallbacks['onHistoryMessages'];
   getStoredWriteGeneration?(): number;
+  /** Download a history message's media (only for an on-demand sync, which the phone sends on request). */
+  downloadHistoryMedia(msg: WAMessage): Promise<IncomingMessage['media']>;
 }
 
 /**
@@ -159,7 +161,7 @@ export class BaileysHistory {
    * `onHistoryMessages` callback, harvesting `pushName` into contacts on the way (history `contacts`
    * carry no names) and seeding each chat's last-message preview.
    */
-  async captureHistoryMessages(messages: WAMessage[]): Promise<void> {
+  async captureHistoryMessages(messages: WAMessage[], onDemand = false): Promise<void> {
     if (!messages.length) {
       return;
     }
@@ -184,6 +186,14 @@ export class BaileysHistory {
       }
       const incoming = this.mapHistoryMessage(b, msg);
       if (incoming) {
+        // The bulk sync stays media-free; an on-demand batch is asked for to recover what that sync dropped.
+        if (onDemand) {
+          incoming.media = await this.host.downloadHistoryMedia(msg).catch(error => {
+            this.host.logger.warn('History media download failed', { msgId: msg.key.id, error: String(error) });
+            return undefined;
+          });
+          if (!current()) return;
+        }
         mapped.push(incoming);
         sources.set(incoming, msg);
       } else if (msg.key?.remoteJid) {

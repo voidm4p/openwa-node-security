@@ -1855,7 +1855,39 @@ export class MessageProjector {
           .catch(() => undefined);
       },
       this.lidMappingStore ? jid => this.lidMappingStore!.findPhoneForLid(jid) : undefined,
+      (waMessageId, media) => this.fillHistoryMedia(id, waMessageId, media),
     );
+  }
+
+  /**
+   * Put media an on-demand history sync recovered into its row, then archive it like any other. Only
+   * the bare history marker is replaced; a row with its own media or a pointer is left alone, and the
+   * write is conditional on the metadata read, so a concurrent edit or reaction wins.
+   */
+  private async fillHistoryMedia(
+    sessionId: string,
+    waMessageId: string,
+    media: NonNullable<IncomingMessage['media']>,
+  ): Promise<void> {
+    const row = await this.messageRepository.findOne({
+      where: { sessionId, waMessageId, mediaPath: IsNull(), type: Not('revoked') },
+    });
+    const metadata = row?.metadata as { media?: { data?: string; mimetype?: string; omitted?: boolean } } | undefined;
+    if (!row || !metadata?.media) return;
+    if (metadata.media.data !== media.data) {
+      if (!metadata.media.omitted || metadata.media.mimetype || metadata.media.data) return;
+      const next = { ...metadata, media };
+      const result = await this.messageRepository
+        .createQueryBuilder()
+        .update()
+        .set({ metadata: next })
+        .where({ id: row.id, type: Not('revoked'), mediaPath: IsNull() })
+        .andWhere('"metadata" = :snapshot', { snapshot: JSON.stringify(metadata) })
+        .execute();
+      if (!result.affected) return;
+      row.metadata = next;
+    }
+    await this.chatMediaArchive?.archive(row);
   }
 
   /** Reaction apply, queued on the per-message mutation chain — see MessageMutationProjector. */

@@ -49,6 +49,7 @@ import {
   ChatSummary,
   StatusPostOptions,
   StoredChatMessageLookup,
+  HistorySyncAnchor,
 } from '../interfaces/whatsapp-engine.interface';
 import { EngineNotSupportedError } from '../../common/errors/engine-not-supported.error';
 import { EngineRefusedError } from '../../common/errors/engine-refused.error';
@@ -259,7 +260,8 @@ export class BaileysAdapter implements IWhatsAppEngine {
       handleCallEvents: calls => this.events.handleCallEvents(calls),
       handlePresenceUpdate: update => this.events.handlePresenceUpdate(update),
       fenceStoredWrites: () => this.events.fenceStoredWrites(),
-      captureHistoryMessages: messages => this.history.captureHistoryMessages(messages),
+      captureHistoryMessages: (messages, onDemand) => this.history.captureHistoryMessages(messages, onDemand),
+      downloadHistoryMedia: msg => this.events.downloadHistoryMedia(msg),
       hydrateNames: () => this.history.hydrateNames(),
       restoreAddressbookSnapshot: () => this.history.restoreAddressbookSnapshot(),
       getOnQRCode: () => this.callbacks.onQRCode,
@@ -656,6 +658,14 @@ export class BaileysAdapter implements IWhatsAppEngine {
   // creation's messageSecret.
   votePoll(_chatId: string, _pollMessageId: string, _options: string[]): Promise<void> {
     return this.unsupported('votePoll');
+  }
+  requestHistorySync(anchor: HistorySyncAnchor, count: number): Promise<string> {
+    if (!this.sock) throw new EngineNotReadyError();
+    return this.sock.fetchMessageHistory(
+      count,
+      { remoteJid: anchor.chatJid, id: anchor.messageId, fromMe: anchor.fromMe },
+      anchor.timestampMs,
+    );
   }
   getChatHistory(
     _chatId: string,

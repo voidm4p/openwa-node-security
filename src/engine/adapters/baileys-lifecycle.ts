@@ -32,6 +32,9 @@ import { ownAccountIds } from './baileys-stored-chat-previews.service';
 import { resolveNonNegativeIntEnv } from '../../config/configuration';
 import { chatKind, userPart } from '../identity/wa-id';
 
+/** proto.HistorySync.HistorySyncType.ON_DEMAND: a batch the phone sent because it was asked for it. */
+const ON_DEMAND_HISTORY_SYNC = 6;
+
 /**
  * How long a start waits for the stored chats. They serve the listing only, so a read that is slower than
  * this (a very large table, a busy database) is given up rather than holding the session's start. On SQLite
@@ -674,7 +677,7 @@ export class BaileysLifecycle {
       this.host.upsertChats(history.chats);
       this.host.addLidMappings(history.lidPnMappings ?? []);
       void this.host
-        .captureHistoryMessages(history.messages ?? [])
+        .captureHistoryMessages(history.messages ?? [], Number(history.syncType) === ON_DEMAND_HISTORY_SYNC)
         .catch(error => this.host.logger.warn('Failed to capture history messages', { error: String(error) }));
       this.host.logger.debug('History sync received', {
         action: 'baileys_history_set',

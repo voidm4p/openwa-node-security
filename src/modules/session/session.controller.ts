@@ -43,6 +43,7 @@ import {
   SessionActionResponseDto,
   SessionGroupSummaryDto,
   SessionsOverviewResponseDto,
+  RequestHistorySyncDto,
 } from './dto';
 import { Session } from './entities/session.entity';
 import { ChatSummary } from '../../engine/interfaces/whatsapp-engine.interface';
@@ -658,6 +659,32 @@ export class SessionController {
     const skip = offset ? parseInt(offset, 10) : undefined;
     const visible = await this.chatScope.filter(apiKey, await this.sessionService.listChats(id, skip), chat => chat.id);
     return paginate(visible, limit ? parseInt(limit, 10) : undefined, skip);
+  }
+
+  @Post(':sessionId/history/request')
+  // Re-sends whole stretches of a chat into storage, so it is an operator-of-the-deployment action,
+  // closed to keys restricted to sessions or chats.
+  @RequireRole(ApiKeyRole.ADMIN)
+  @RequireUnscopedKey()
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Ask the phone to re-send older messages of a chat (Baileys)',
+    description:
+      'Requests an on-demand history sync of up to `count` messages older than the anchor. The messages ' +
+      'arrive asynchronously; their media is downloaded and filled into rows that history sync stored ' +
+      'without it. Returns the request id.',
+  })
+  @ApiParam({ name: 'sessionId', description: 'Session ID' })
+  @ApiResponse({ status: 202, description: '`{ requestId }`' })
+  @ApiResponse({ status: 400, description: 'The engine cannot request history' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
+  @ApiResponse({ status: 409, description: ENGINE_NOT_READY_409 })
+  async requestHistorySync(
+    @Param('sessionId', SessionIdPipe) id: string,
+    @Body() dto: RequestHistorySyncDto,
+  ): Promise<{ requestId: string }> {
+    const requestId = await this.sessionService.requestHistorySync(id, dto, dto.count ?? 50);
+    return { requestId };
   }
 
   @ChatScoped('fenced')

@@ -13,3 +13,4 @@ export * from './request-pairing-code.dto';
 export * from './chat-summary.dto';
 export * from './presence.dto';
 export * from './session-actions-response.dto';
+export * from './request-history-sync.dto';

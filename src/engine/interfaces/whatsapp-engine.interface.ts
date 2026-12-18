@@ -1354,7 +1354,21 @@ export interface MessageOperationsCapability {
  * the engine's only media-bearing read path — the media budget parameters are a download
  * concern no other member shares.
  */
+/** The message an on-demand history request counts back from, keyed as the engine stores it. */
+export interface HistorySyncAnchor {
+  chatJid: string;
+  messageId: string;
+  fromMe: boolean;
+  timestampMs: number;
+}
+
 export interface ChatHistoryCapability {
+  /**
+   * Ask the phone to re-send up to `count` messages older than `anchor` (Baileys only). They arrive
+   * later as an on-demand history sync, whose media is downloaded and filled into the rows the bulk
+   * sync stored without it. Resolves to the request id.
+   */
+  requestHistorySync?(anchor: HistorySyncAnchor, count: number): Promise<string>;
   /**
    * Read a chat's most recent `limit` messages, returned oldest first (ascending timestamp). When
    * `includeMedia` downloads blobs, an optional `mediaMaxBytes` tightens the declared-size pre-gate

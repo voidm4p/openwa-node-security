@@ -2729,6 +2729,17 @@ export class BaileysEvents {
   }
 
   /**
+   * The media of a history message the phone re-sent on request (ON_DEMAND sync), downloaded under the
+   * same caps, deadline and source checks as a live one. Undefined for a message without media.
+   */
+  async downloadHistoryMedia(msg: WAMessage): Promise<IncomingMessage['media']> {
+    if (!msg.message) return undefined;
+    const b = await this.host.loadLib();
+    const contentType = b.getContentType(b.normalizeMessageContent(msg.message) ?? msg.message);
+    return this.resolveInboundMedia(msg, contentType, msg.message, b, false);
+  }
+
+  /**
    * Resolve the media payload of an inbound message: the omitted marker when the download is skipped
    * or disabled, the same marker when the declared size trips the pre-download gate, otherwise the
    * capped stream-download. Impure by nature — it downloads, logs and reads env — so it stays beside

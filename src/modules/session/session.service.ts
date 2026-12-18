@@ -57,6 +57,7 @@ import { awaitNoOpenTransaction } from '../../common/utils/shared-connection';
 import { resolveFeatureFlags } from '../../config/feature-flags';
 import {
   IWhatsAppEngine,
+  HistorySyncAnchor,
   ChatSummary,
   ChatState,
   type StoredChatMessageLookup,
@@ -1490,6 +1491,16 @@ export class SessionService implements OnModuleDestroy, OnModuleInit, OnApplicat
    */
   private requireEngine(id: string): IWhatsAppEngine {
     return this.engines.require(id);
+  }
+
+  /** Ask the phone to re-send older messages of a chat; see IWhatsAppEngine.requestHistorySync. */
+  async requestHistorySync(id: string, anchor: HistorySyncAnchor, count: number): Promise<string> {
+    await this.findOne(id); // Verify session exists
+    const engine = this.requireEngine(id);
+    if (!engine.requestHistorySync) {
+      throw new BadRequestException('This engine cannot request history from the phone');
+    }
+    return engine.requestHistorySync(anchor, count);
   }
 
   /** Every group for a session WITHOUT the response window, for callers that filter before paging. */
