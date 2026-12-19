@@ -15,7 +15,6 @@ import {
   keyParticipant,
 } from './baileys-message-mapper';
 import { BAILEYS_QUERY_BUDGET_MS, withQueryDeadline } from './baileys-query-deadline';
-import { mediaAddressFields } from './baileys-events';
 import { type createLogger } from '../../common/services/logger.service';
 
 /**
@@ -130,33 +129,8 @@ function revokeFallbackKey(
 export class BaileysHistory {
   private static readonly TRACKED_LID_MESSAGES_LIMIT = 2_000;
   private readonly lidByMessageId = new Map<string, { chatId: string; fromMe: boolean }>();
-  // shortcut: never pruned, cleared whole past 10k ids; fine for the manual gap recovery it serves.
-  private readonly resendAsked = new Set<string>();
 
   constructor(private readonly host: BaileysHistoryHost) {}
-
-  /** Whether an upsert is the phone's full copy of media asked for by {@link captureHistoryMessages}. */
-  isAskedResend(messages: WAMessage[]): boolean {
-    return messages.length > 0 && messages.every(m => !!m.key?.id && this.resendAsked.has(m.key.id));
-  }
-
-  /**
-   * The phone can send history media with no url, directPath or media key, which leaves nothing to fetch
-   * or re-upload. Ask it once for the full message (placeholder resend), as WhatsApp Web does; the answer
-   * comes back as an upsert that the adapter routes here through {@link isAskedResend}.
-   */
-  private askFullCopy(b: typeof BaileysLib, msg: WAMessage, media: IncomingMessage['media']): void {
-    const id = msg.key.id;
-    if (!id || !media || media.data || mediaAddressFields(b, msg.message).length || this.resendAsked.has(id)) return;
-    if (this.resendAsked.size >= 10_000) this.resendAsked.clear();
-    this.resendAsked.add(id);
-    void this.host
-      .getSocket()
-      .requestPlaceholderResend(msg.key)
-      .catch(error =>
-        this.host.logger.warn('History media resend request failed', { msgId: id, error: String(error) }),
-      );
-  }
 
   private rememberLidMessage(id: string, chatId: string, fromMe: boolean): void {
     this.lidByMessageId.delete(id);
@@ -219,7 +193,6 @@ export class BaileysHistory {
             return undefined;
           });
           if (!current()) return;
-          this.askFullCopy(b, msg, incoming.media);
         }
         mapped.push(incoming);
         sources.set(incoming, msg);
