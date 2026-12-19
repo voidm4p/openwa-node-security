@@ -108,6 +108,7 @@ class FakeSock extends EventEmitter {
   public fetchAccountReachoutTimelock = jest.fn().mockResolvedValue({ isActive: false });
   public resyncAppState = jest.fn().mockResolvedValue(undefined);
   public waUploadToServer = jest.fn();
+  public sendMessageAck = jest.fn().mockResolvedValue(undefined);
   public authState = {
     // A linked device's signed identity; a socket without it has no device to unlink.
     creds: {
@@ -1674,6 +1675,20 @@ describe('BaileysAdapter reconnect socket teardown (no leak)', () => {
     // Exactly one legitimate reconnect — the synthetic close from end() must land on zero listeners.
     expect(baileys().default).toHaveBeenCalledTimes(1);
     expect(adapter.getStatus()).not.toBe(EngineStatus.FAILED);
+  });
+});
+
+// WhiskeySockets/Baileys#2858: an unacked <status> stanza makes WhatsApp end the stream 50 min later.
+describe('BaileysAdapter <status> stanza', () => {
+  it('acks it as Baileys acks a message', async () => {
+    fakeSock.resetEmitter();
+    jest.clearAllMocks();
+    await newAdapter().initialize(noopCallbacks());
+    const node = { tag: 'status', attrs: { id: 'S1', from: '34600000000@s.whatsapp.net', type: 'media' } };
+
+    fakeSock.ws.emit('CB:status', node);
+
+    expect(fakeSock.sendMessageAck).toHaveBeenCalledWith(node);
   });
 });
 

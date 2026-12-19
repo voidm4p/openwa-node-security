@@ -552,6 +552,29 @@ describe('BaileysEvents inbound media source', () => {
     expect(incoming.media).toEqual({ mimetype: 'image/jpeg', filename: undefined, data: buf.toString('base64') });
   });
 
+  it('asks the phone to re-upload media that has a key but no address before downloading it', async () => {
+    const buf = Buffer.from('VOICE');
+    downloadMediaMessage.mockResolvedValueOnce(streamOf(buf));
+    const reuploaded = {
+      key: { id: 'wamid.hist', remoteJid: '15550001111@s.whatsapp.net', fromMe: false },
+      message: { audioMessage: { mimetype: 'audio/ogg', url: 'https://mmg.whatsapp.net/v/t62/a.enc' } },
+    };
+    const updateMediaMessage = jest.fn(() => Promise.resolve(reuploaded));
+    const incoming = await new BaileysEvents(
+      makeHost({ getSocket: () => ({ updateMediaMessage }) as unknown as WASocket }),
+    ).mapMessage(
+      {
+        key: reuploaded.key,
+        messageTimestamp: 1_700_000_000,
+        message: { audioMessage: { mimetype: 'audio/ogg', fileLength: buf.byteLength, mediaKey: new Uint8Array([1]) } },
+      },
+      'audioMessage',
+    );
+    expect(updateMediaMessage).toHaveBeenCalledTimes(1);
+    expect(downloadMediaMessage).toHaveBeenCalledWith(reuploaded, 'stream', expect.anything(), expect.anything());
+    expect(incoming.media).toMatchObject({ mimetype: 'audio/ogg', data: buf.toString('base64') });
+  });
+
   it('refuses a re-upload answer that points outside WhatsApp hosts', async () => {
     downloadMediaMessage.mockImplementationOnce(
       async (

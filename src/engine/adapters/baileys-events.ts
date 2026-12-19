@@ -196,6 +196,23 @@ export function isWhatsAppMediaSource(
   }
 }
 
+/**
+ * Whether the media node carries its key but no address to fetch it from, as media the phone re-sends
+ * from history can. Baileys asks the phone to re-upload only after a 404/410 and throws "No valid media
+ * URL or directPath" before that for this shape, so the caller asks first, as WhatsApp Web does.
+ */
+export function lacksMediaAddress(
+  b: Pick<typeof BaileysLib, 'extractMessageContent' | 'getContentType'>,
+  message: WAMessage['message'],
+): boolean {
+  const content = b.extractMessageContent(message);
+  const type = content ? b.getContentType(content) : undefined;
+  const media: unknown = type ? content?.[type] : undefined;
+  if (!media || typeof media !== 'object' || ('thumbnailDirectPath' in media && !('url' in media))) return false;
+  const node = media as { url?: string | null; directPath?: string | null; mediaKey?: Uint8Array | null };
+  return !!node.mediaKey?.length && !node.url && !node.directPath;
+}
+
 const BAILEYS_MEDIA_TYPES = new Set([
   'imageMessage',
   'videoMessage',
@@ -2676,12 +2693,16 @@ export class BaileysEvents {
       };
       assertWhatsAppSource(msg);
       const sock = this.host.getSocket();
+      const source = lacksMediaAddress(b, msg.message) ? assertWhatsAppSource(await sock.updateMediaMessage(msg)) : msg;
+      if (timedOut) {
+        return Buffer.alloc(0);
+      }
       // A proxied session must not fetch media around its proxy (#859). Baileys reads the dispatcher
       // from the nested `options`; a top-level one is ignored. Read after the socket: once the session
       // is torn down getSocket() throws, and a dispatcher built then would never be closed.
       const dispatcher = this.host.getFetchDispatcher();
       stream = (await b.downloadMediaMessage(
-        msg,
+        source,
         'stream',
         dispatcher ? { options: { dispatcher } as RequestInit } : {},
         {

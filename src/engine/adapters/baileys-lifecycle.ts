@@ -572,6 +572,13 @@ export class BaileysLifecycle {
     sock.ws.on('unexpected-response', (_req: ClientRequest, res: IncomingMessage) => {
       void sock.end(new Error(`WebSocket upgrade refused (HTTP ${res.statusCode})`));
     });
+    // rc14 has no handler for the top-level <status> stanza WhatsApp now sends for contacts' status
+    // updates. Left unacked, the server holds back inbound messages and ends the stream 50 min after
+    // connect ("Stream Errored (ack)", WhiskeySockets/Baileys#2858). Baileys 7.2 acks it; retire this
+    // on a Baileys bump.
+    sock.ws.on('CB:status', (node: BaileysLib.BinaryNode) => {
+      sock.sendMessageAck(node).catch(() => undefined);
+    });
     this.connectingTimer = setTimeout(() => {
       if (this.sock === sock && sock.ws.isConnecting) {
         void sock.end(new Error(`WebSocket still connecting after ${BAILEYS_WS_CONNECTING_DEADLINE_MS} ms`));

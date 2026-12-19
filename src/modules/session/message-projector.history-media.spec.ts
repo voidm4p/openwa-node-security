@@ -36,18 +36,20 @@ describe('media recovered by an on-demand history sync', () => {
     ...(withMedia ? { media } : {}),
   });
   const stored = (waMessageId: string, metadata: Record<string, unknown>) =>
-    repository.insert({
-      sessionId: 's1',
-      waMessageId,
-      chatId,
-      from: chatId,
-      to: '620000@c.us',
-      body: '',
-      type: 'image',
-      direction: MessageDirection.INCOMING,
-      timestamp: 1_765_000_000,
-      metadata,
-    });
+    repository.save(
+      repository.create({
+        sessionId: 's1',
+        waMessageId,
+        chatId,
+        from: chatId,
+        to: '620000@c.us',
+        body: '',
+        type: 'image',
+        direction: MessageDirection.INCOMING,
+        timestamp: 1_765_000_000,
+        metadata,
+      }),
+    );
   const metadataOf = async (waMessageId: string) =>
     (await repository.findOneByOrFail({ sessionId: 's1', waMessageId })).metadata as {
       media?: Record<string, unknown>;
