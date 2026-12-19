@@ -196,6 +196,21 @@ export function isWhatsAppMediaSource(
   }
 }
 
+/** The address fields a media node actually carries (set and non-empty), for the download and its logs. */
+export function mediaAddressFields(
+  b: Pick<typeof BaileysLib, 'extractMessageContent' | 'getContentType'>,
+  message: WAMessage['message'],
+): string[] {
+  const content = b.extractMessageContent(message);
+  const type = content ? b.getContentType(content) : undefined;
+  const media: unknown = type ? content?.[type] : undefined;
+  if (!media || typeof media !== 'object') return [];
+  return ['url', 'directPath', 'mediaKey', 'thumbnailDirectPath'].filter(k => {
+    const v = (media as Record<string, unknown>)[k];
+    return v != null && (v as { length?: number }).length !== 0;
+  });
+}
+
 /**
  * Whether the media node carries its key but no address to fetch it from, as media the phone re-sends
  * from history can. Baileys asks the phone to re-upload only after a 404/410 and throws "No valid media
@@ -205,12 +220,8 @@ export function lacksMediaAddress(
   b: Pick<typeof BaileysLib, 'extractMessageContent' | 'getContentType'>,
   message: WAMessage['message'],
 ): boolean {
-  const content = b.extractMessageContent(message);
-  const type = content ? b.getContentType(content) : undefined;
-  const media: unknown = type ? content?.[type] : undefined;
-  if (!media || typeof media !== 'object' || ('thumbnailDirectPath' in media && !('url' in media))) return false;
-  const node = media as { url?: string | null; directPath?: string | null; mediaKey?: Uint8Array | null };
-  return !!node.mediaKey?.length && !node.url && !node.directPath;
+  const fields = mediaAddressFields(b, message);
+  return fields.length === 1 && fields[0] === 'mediaKey';
 }
 
 const BAILEYS_MEDIA_TYPES = new Set([
@@ -2870,6 +2881,7 @@ export class BaileysEvents {
       this.host.logger.warn('Inbound media download failed; emitting the omitted marker', {
         error: err instanceof Error ? err.message : String(err),
         msgId: msg.key.id,
+        fields: mediaAddressFields(b, msg.message),
       });
       return { mimetype, filename, omitted: true, sizeBytes: declared };
     }
