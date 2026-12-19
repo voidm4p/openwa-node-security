@@ -2882,6 +2882,11 @@ export class BaileysEvents {
         error: err instanceof Error ? err.message : String(err),
         msgId: msg.key.id,
         fields: mediaAddressFields(b, msg.message),
+        // Names only, never values: tells a view-once or album wrapper from a bare media node.
+        wrapper: Object.keys(msg.message ?? {}),
+        node: Object.entries((b.extractMessageContent(msg.message) ?? {})[contentType as never] ?? {})
+          .filter(([, v]) => v != null && (v as { length?: number }).length !== 0)
+          .map(([k]) => k),
       });
       return { mimetype, filename, omitted: true, sizeBytes: declared };
     }
