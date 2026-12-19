@@ -575,6 +575,43 @@ describe('BaileysEvents inbound media source', () => {
     expect(incoming.media).toMatchObject({ mimetype: 'audio/ogg', data: buf.toString('base64') });
   });
 
+  it('asks the phone to re-upload expired media (404) and downloads the new copy', async () => {
+    const buf = Buffer.from('PHOTO');
+    downloadMediaMessage
+      .mockRejectedValueOnce(Object.assign(new Error('Failed to fetch stream'), { output: { statusCode: 404 } }))
+      .mockResolvedValueOnce(streamOf(buf));
+    const key = { id: 'wamid.old', remoteJid: '15550001111@s.whatsapp.net', fromMe: false };
+    const fresh = { key, message: { imageMessage: { mimetype: 'image/jpeg', url: 'https://mmg.whatsapp.net/new' } } };
+    const updateMediaMessage = jest.fn(() => Promise.resolve(fresh));
+    const incoming = await new BaileysEvents(
+      makeHost({ getSocket: () => ({ updateMediaMessage }) as unknown as WASocket }),
+    ).mapMessage(
+      {
+        key,
+        messageTimestamp: 1_700_000_000,
+        message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 5, url: 'https://mmg.whatsapp.net/old' } },
+      },
+      'imageMessage',
+    );
+    expect(updateMediaMessage).toHaveBeenCalledTimes(1);
+    expect(downloadMediaMessage).toHaveBeenLastCalledWith(fresh, 'stream', expect.anything(), expect.anything());
+    expect(incoming.media).toMatchObject({ mimetype: 'image/jpeg', data: buf.toString('base64') });
+  });
+
+  it('does not ask for a re-upload when the media host refuses for another reason', async () => {
+    downloadMediaMessage.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { output: { statusCode: 403 } }));
+    const updateMediaMessage = jest.fn();
+    await new BaileysEvents(makeHost({ getSocket: () => ({ updateMediaMessage }) as unknown as WASocket })).mapMessage(
+      {
+        key: { id: 'wamid.403', remoteJid: '15550001111@s.whatsapp.net', fromMe: false },
+        messageTimestamp: 1_700_000_000,
+        message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 5, url: 'https://mmg.whatsapp.net/x' } },
+      },
+      'imageMessage',
+    );
+    expect(updateMediaMessage).not.toHaveBeenCalled();
+  });
+
   it('refuses a re-upload answer that points outside WhatsApp hosts', async () => {
     downloadMediaMessage.mockImplementationOnce(
       async (

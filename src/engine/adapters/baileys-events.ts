@@ -2712,15 +2712,19 @@ export class BaileysEvents {
       // from the nested `options`; a top-level one is ignored. Read after the socket: once the session
       // is torn down getSocket() throws, and a dispatcher built then would never be closed.
       const dispatcher = this.host.getFetchDispatcher();
-      stream = (await b.downloadMediaMessage(
-        source,
-        'stream',
-        dispatcher ? { options: { dispatcher } as RequestInit } : {},
-        {
+      const reuploadRequest = async (m: WAMessage) => assertWhatsAppSource(await sock.updateMediaMessage(m));
+      const download = (m: WAMessage) =>
+        b.downloadMediaMessage(m, 'stream', dispatcher ? { options: { dispatcher } as RequestInit } : {}, {
           logger: createSilentLogger(),
-          reuploadRequest: async m => assertWhatsAppSource(await sock.updateMediaMessage(m)),
-        },
-      )) as AsyncIterable<Buffer> & { destroy?: () => void };
+          reuploadRequest,
+        });
+      stream = (await download(source).catch(async (error: unknown) => {
+        // rc14 reads the status from `error.status`, which its own Boom never sets, so its 404/410
+        // re-upload never runs: expired media needs the phone to upload it again. Retire on a Baileys bump.
+        const status = (error as { output?: { statusCode?: unknown } } | undefined)?.output?.statusCode;
+        if ((status !== 404 && status !== 410) || timedOut) throw error;
+        return download(await reuploadRequest(source));
+      })) as AsyncIterable<Buffer> & { destroy?: () => void };
       if (timedOut) {
         stream.destroy?.();
         return Buffer.alloc(0);
