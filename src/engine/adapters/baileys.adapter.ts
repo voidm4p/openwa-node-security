@@ -249,7 +249,13 @@ export class BaileysAdapter implements IWhatsAppEngine {
       },
       extractPhone: id => this.extractPhone(id),
       addLidMappings: mappings => this.sessionStore.addLidMappings(mappings),
-      handleMessagesUpsert: event => this.events.handleMessagesUpsert(event),
+      // The phone's answer to a resend asked for history media is filled like history, not announced as new.
+      handleMessagesUpsert: event =>
+        this.history.isAskedResend(event.messages)
+          ? void this.history
+              .captureHistoryMessages(event.messages, true)
+              .catch(error => this.logger.warn('Failed to capture a resent history message', { error: String(error) }))
+          : this.events.handleMessagesUpsert(event),
       handleMessagesUpdate: updates => this.events.handleMessagesUpdate(updates),
       handleMessageReceiptUpdate: updates => this.events.handleMessageReceiptUpdate(updates),
       logContactEvent: (event, records) => this.events.logContactEvent(event, records),
